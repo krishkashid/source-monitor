@@ -1,7 +1,7 @@
 # 001: Release identity and edit history
 
 - **Date:** 2026-12-14
-- **Status:** accepted
+- **Status:** accepted (amended 2026-12-14, pre-implementation clarifications)
 
 ## Context
 The GitHub releases Atom feed returns the latest entries on every fetch. The same release
@@ -40,6 +40,12 @@ CREATE TABLE release_versions (
    all stored versions of that release. `<updated>` alone is not trusted: it can change without
    content changing.
 
+5. **Field sources:** `repo` and `tag` are parsed from the entry link
+   `https://github.com/{owner}/{repo}/releases/tag/{tag}`. `content` is the `<content>` text after
+   XML unescaping (the HTML itself), hashed as UTF-8 with no normalisation.
+6. **Timestamps:** ISO 8601 UTC (`2026-12-14T10:06:25Z`). One timestamp per run is used for both
+   `fetched_at` and `first_seen_at`.
+
 ## Alternatives considered
 - **`repo` + `tag` as key:** readable, but breaks if the repo is renamed.
 - **Single table, overwrite on edit:** simpler, but loses the edit history we want to analyze.
@@ -51,3 +57,12 @@ CREATE TABLE release_versions (
 - "Current" content of a release = its latest version row; queries need a join or a view.
 - A tag rename produces a new `entry_id` and is treated as a new release. Accepted: rare.
 - `first_seen_at` is only as accurate as our polling frequency.
+- A revert (A -> B -> A) records nothing for the return to A: `UNIQUE (release_id, content_hash)`
+  already holds A. History shows which versions existed, not the order they were live.
+- Title edits are not captured: only `<content>` is versioned.
+- `repo` is a snapshot from first sight and goes stale after a rename (identity is unaffected).
+- No normalisation before hashing: if GitHub re-renders HTML (e.g. rewritten image URLs) without
+  an edit, that shows up as a new version.
+- The feed only returns the latest 10 releases. More than 10 releases between runs means the
+  older ones are never seen. Polling frequency must stay ahead of release frequency.
+- Deleted releases are not detected: nothing records when a release was last seen.

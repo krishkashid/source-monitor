@@ -1,2 +1,7 @@
+import sys
+
+
 def main() -> None:
-    print("Hello from source-monitor!")
+    from source_monitor.cli import main as cli_main
+
+    sys.exit(cli_main())

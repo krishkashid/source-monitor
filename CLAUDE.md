@@ -29,6 +29,6 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Suggest a decision record when a choice has real trade-offs.
 
 ## Current stage
-Stage 0 — foundation done. Next: Stage 1 MVP (CLI fetches one RSS feed into SQLite, with tests).
+Stage 1 — MVP done (CLI fetches the claude-code releases Atom feed into SQLite, with tests). Next: Stage 2 (Postgres + migrations).
 
 Roadmap: 1 MVP → 2 Postgres + migrations → 3 FastAPI → 4 job queue, retries, idempotency → 5 logs/metrics/Docker → 6 load test + scale → 7 CI/CD → 8 failure testing.
