@@ -1,0 +1,34 @@
+[project]
+name = "source-monitor"
+version = "0.1.0"
+description = "Monitors feeds and APIs, stores changes in SQL, alerts on diffs."
+readme = "README.md"
+authors = [
+    { name = "krishkashid", email = "krish.kashid@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+source-monitor = "source_monitor:main"
+
+[build-system]
+requires = ["uv_build>=0.11.23,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
