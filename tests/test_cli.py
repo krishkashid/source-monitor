@@ -1,20 +1,19 @@
 import logging
-import sqlite3
+from datetime import UTC, datetime
 
-from conftest import count_rows
+from conftest import count_rows, query
 
 from source_monitor.cli import main
 
 
-def run(feed_server, db_path, fixture):
-    return main(["--db", str(db_path), f"{feed_server}/{fixture}"])
+def run(feed_server, db_url, fixture):
+    return main(["--database-url", db_url, "fetch", f"{feed_server}/{fixture}"])
 
 
-def test_first_fetch_stores_releases_and_versions(feed_server, db_path):
-    assert run(feed_server, db_path, "releases.atom") == 0
+def test_first_fetch_stores_releases_and_versions(feed_server, db_url):
+    assert run(feed_server, db_url, "releases.atom") == 0
 
-    with sqlite3.connect(db_path) as conn:
-        rows = conn.execute("SELECT entry_id, repo, tag, url FROM releases ORDER BY tag").fetchall()
+    rows = query(db_url, "SELECT entry_id, repo, tag, url FROM releases ORDER BY tag")
     assert rows == [
         (
             "tag:github.com,2008:Repository/937253475/v2.1.345",
@@ -29,89 +28,131 @@ def test_first_fetch_stores_releases_and_versions(feed_server, db_path):
             "https://github.com/anthropics/claude-code/releases/tag/v2.1.346",
         ),
     ]
-    assert count_rows(db_path, "release_versions") == 2
+    assert count_rows(db_url, "release_versions") == 2
 
 
-def test_stores_unescaped_html_content(feed_server, db_path):
-    run(feed_server, db_path, "releases.atom")
+def test_stores_unescaped_html_content(feed_server, db_url):
+    run(feed_server, db_url, "releases.atom")
 
-    with sqlite3.connect(db_path) as conn:
-        (content,) = conn.execute(
-            "SELECT content FROM release_versions v JOIN releases r ON r.id = v.release_id"
-            " WHERE r.tag = 'v2.1.345'"
-        ).fetchone()
+    [(content,)] = query(
+        db_url,
+        "SELECT content FROM release_versions v JOIN releases r ON r.id = v.release_id"
+        " WHERE r.tag = 'v2.1.345'",
+    )
     assert content.startswith("<h2>What's changed</h2>")
 
 
-def test_refetch_without_changes_adds_no_rows(feed_server, db_path):
-    run(feed_server, db_path, "releases.atom")
+def test_refetch_without_changes_adds_no_rows(feed_server, db_url):
+    run(feed_server, db_url, "releases.atom")
 
-    assert run(feed_server, db_path, "releases.atom") == 0
+    assert run(feed_server, db_url, "releases.atom") == 0
 
-    assert count_rows(db_path, "releases") == 2
-    assert count_rows(db_path, "release_versions") == 2
+    assert count_rows(db_url, "releases") == 2
+    assert count_rows(db_url, "release_versions") == 2
 
 
-def test_edited_content_adds_new_version_only_for_that_release(feed_server, db_path):
-    run(feed_server, db_path, "releases.atom")
+def test_edited_content_adds_new_version_only_for_that_release(feed_server, db_url):
+    run(feed_server, db_url, "releases.atom")
 
-    assert run(feed_server, db_path, "releases_edited.atom") == 0
+    assert run(feed_server, db_url, "releases_edited.atom") == 0
 
-    with sqlite3.connect(db_path) as conn:
-        per_tag = dict(
-            conn.execute(
-                "SELECT r.tag, count(DISTINCT v.content_hash) FROM releases r"
-                " JOIN release_versions v ON v.release_id = r.id GROUP BY r.tag"
-            ).fetchall()
+    per_tag = dict(
+        query(
+            db_url,
+            "SELECT r.tag, count(DISTINCT v.content_hash) FROM releases r"
+            " JOIN release_versions v ON v.release_id = r.id GROUP BY r.tag",
         )
+    )
     assert per_tag == {"v2.1.345": 1, "v2.1.346": 2}
 
 
-def test_updated_timestamp_alone_does_not_create_version(feed_server, db_path):
-    run(feed_server, db_path, "releases.atom")
+def test_updated_timestamp_alone_does_not_create_version(feed_server, db_url):
+    run(feed_server, db_url, "releases.atom")
 
-    run(feed_server, db_path, "releases_updated_only.atom")
+    run(feed_server, db_url, "releases_updated_only.atom")
 
-    assert count_rows(db_path, "release_versions") == 2
+    assert count_rows(db_url, "release_versions") == 2
 
 
-def test_malformed_xml_writes_nothing_and_fails(feed_server, db_path, caplog):
+def test_malformed_xml_writes_nothing_and_fails(feed_server, db_url, caplog):
     with caplog.at_level(logging.ERROR):
-        assert run(feed_server, db_path, "malformed.atom") == 1
+        assert run(feed_server, db_url, "malformed.atom") == 1
 
-    assert count_rows(db_path, "releases") == 0
-    assert count_rows(db_path, "release_versions") == 0
+    assert count_rows(db_url, "releases") == 0
+    assert count_rows(db_url, "release_versions") == 0
     assert "class=unknown" in caplog.text
 
 
-def test_entry_missing_content_rejects_whole_feed(feed_server, db_path, caplog):
+def test_entry_missing_content_rejects_whole_feed(feed_server, db_url, caplog):
     with caplog.at_level(logging.ERROR):
-        assert run(feed_server, db_path, "missing_content.atom") == 1
+        assert run(feed_server, db_url, "missing_content.atom") == 1
 
-    assert count_rows(db_path, "releases") == 0
+    assert count_rows(db_url, "releases") == 0
     assert "missing <content>" in caplog.text
 
 
-def test_http_404_logged_as_permanent_and_fails(feed_server, db_path, caplog):
+def test_http_404_logged_as_permanent_and_fails(feed_server, db_url, caplog):
     url = f"{feed_server}/does-not-exist.atom"
 
     with caplog.at_level(logging.ERROR):
-        assert main(["--db", str(db_path), url]) == 1
+        assert main(["--database-url", db_url, "fetch", url]) == 1
 
-    assert count_rows(db_path, "releases") == 0
+    assert count_rows(db_url, "releases") == 0
     assert "class=permanent" in caplog.text
     assert url in caplog.text
 
 
-def test_one_failing_feed_does_not_stop_others(feed_server, db_path):
+def test_one_failing_feed_does_not_stop_others(feed_server, db_url):
     exit_code = main(
         [
-            "--db",
-            str(db_path),
+            "--database-url",
+            db_url,
+            "fetch",
             f"{feed_server}/does-not-exist.atom",
             f"{feed_server}/releases.atom",
         ]
     )
 
     assert exit_code == 1
-    assert count_rows(db_path, "releases") == 2
+    assert count_rows(db_url, "releases") == 2
+
+
+def test_refetch_updates_last_seen_but_not_first_seen(feed_server, db_url):
+    run(feed_server, db_url, "releases.atom")
+    old = datetime(2020, 1, 1, tzinfo=UTC)
+    query(
+        db_url, "UPDATE releases SET first_seen_at = %s, last_seen_at = %s RETURNING id", (old, old)
+    )
+
+    run(feed_server, db_url, "releases.atom")
+
+    rows = query(db_url, "SELECT first_seen_at, last_seen_at FROM releases")
+    assert len(rows) == 2
+    for first_seen, last_seen in rows:
+        assert first_seen == old
+        assert last_seen > old
+
+
+def test_timestamps_stored_as_utc_instants(feed_server, db_url):
+    run(feed_server, db_url, "releases.atom")
+
+    [(updated_at,)] = query(
+        db_url,
+        "SELECT v.updated_at FROM release_versions v JOIN releases r ON r.id = v.release_id"
+        " WHERE r.tag = 'v2.1.346'",
+    )
+    assert updated_at == datetime(2026, 12, 11, 19, 54, 56, tzinfo=UTC)
+
+
+def test_fetch_refuses_unmigrated_database(feed_server, empty_schema_url, caplog):
+    with caplog.at_level(logging.ERROR):
+        assert run(feed_server, empty_schema_url, "releases.atom") == 2
+
+    assert "database is behind" in caplog.text
+
+
+def test_migrate_command_then_fetch_succeeds(feed_server, empty_schema_url):
+    assert main(["--database-url", empty_schema_url, "migrate"]) == 0
+
+    assert run(feed_server, empty_schema_url, "releases.atom") == 0
+    assert count_rows(empty_schema_url, "releases") == 2

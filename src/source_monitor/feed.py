@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -41,7 +42,7 @@ class Entry:
     repo: str
     tag: str
     url: str
-    updated_at: str
+    updated_at: datetime
     content: str
 
 
@@ -72,6 +73,17 @@ def _required_text(element: ET.Element, tag: str, entry_index: int) -> str:
     return child.text
 
 
+def _required_timestamp(element: ET.Element, tag: str, entry_index: int) -> datetime:
+    text = _required_text(element, tag, entry_index)
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError as e:
+        raise ParseError(f"entry {entry_index}: <{tag}> {text!r} is not a timestamp") from e
+    if value.tzinfo is None:
+        raise ParseError(f"entry {entry_index}: <{tag}> {text!r} has no time zone")
+    return value
+
+
 def parse_feed(data: bytes) -> list[Entry]:
     """Parse and validate every entry; raise ParseError if any part is invalid (all-or-nothing)."""
     try:
@@ -94,7 +106,7 @@ def parse_feed(data: bytes) -> list[Entry]:
                 repo=match["repo"],
                 tag=match["tag"],
                 url=href,
-                updated_at=_required_text(element, "updated", i),
+                updated_at=_required_timestamp(element, "updated", i),
                 content=_required_text(element, "content", i),
             )
         )

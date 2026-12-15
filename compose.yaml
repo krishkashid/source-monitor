@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: source_monitor
+      POSTGRES_PASSWORD: source_monitor
+      POSTGRES_DB: source_monitor
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U source_monitor"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pgdata:

@@ -5,10 +5,13 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 ## Commands
 - Install/sync: `uv sync`
 - Add dependency: `uv add <pkg>` (dev: `uv add --dev <pkg>`) — never pip install
-- Tests: `uv run pytest`
+- Local Postgres: `docker compose up -d` (port 5433; see `.env.example`)
+- Tests: `uv run --env-file .env pytest` (needs `TEST_DATABASE_URL`, db name must end in `_test`)
 - Lint: `uv run ruff check .` (fix: `--fix`)
 - Format: `uv run ruff format .`
-- Run: `uv run source-monitor`
+- Migrate: `uv run --env-file .env source-monitor migrate`
+- Run: `uv run --env-file .env source-monitor fetch`
+- New migration: add `src/source_monitor/migrations/NNNN_name.sql`; never edit an applied one
 
 ## Layout
 - `src/source_monitor/` — package code
@@ -29,6 +32,6 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Suggest a decision record when a choice has real trade-offs.
 
 ## Current stage
-Stage 1 — MVP done (CLI fetches the claude-code releases Atom feed into SQLite, with tests). Next: Stage 2 (Postgres + migrations).
+Stage 2 — Postgres + migrations done (psycopg 3, hand-rolled forward-only migrations; ADRs 003/004). Next: Stage 3 (FastAPI).
 
 Roadmap: 1 MVP → 2 Postgres + migrations → 3 FastAPI → 4 job queue, retries, idempotency → 5 logs/metrics/Docker → 6 load test + scale → 7 CI/CD → 8 failure testing.

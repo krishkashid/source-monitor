@@ -7,7 +7,9 @@ authors = [
     { name = "krishkashid", email = "krish.kashid@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.3.10",
+]
 
 [project.scripts]
 source-monitor = "source_monitor:main"

@@ -8,6 +8,9 @@ Learning project: built in stages (see `CLAUDE.md`).
 
 ```bash
 uv sync
-uv run pytest
+cp .env.example .env
+docker compose up -d
+uv run --env-file .env source-monitor migrate
+uv run --env-file .env pytest
 uv run ruff check . && uv run ruff format --check .
 ```
