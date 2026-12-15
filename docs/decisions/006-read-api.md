@@ -8,7 +8,8 @@ Stored releases are only reachable through SQL. Stage 3 exposes them over HTTP. 
 use the database: the `fetch` CLI writes, the API reads.
 
 ## Decision
-1. **FastAPI, read-only, bound to localhost.** No authentication while both hold.
+1. **FastAPI, read-only, bound to localhost.** No authentication while both hold. Started with
+   `source-monitor serve` (default `127.0.0.1:8000`), so localhost is the default, not a habit.
 2. **Endpoints:**
 
 | Endpoint | Returns |
@@ -35,7 +36,8 @@ use the database: the `fetch` CLI writes, the API reads.
    does not judge it, since there is no schedule to compare with. Stale data does not fail `/readyz`.
 8. **Sync endpoints** (`def`), which FastAPI runs in a thread pool, so the psycopg code is reused.
 9. **Connection pool** (`psycopg_pool`) opened at startup, with a timeout on waiting for a
-   connection. The API refuses to start unless the schema is current, like `fetch` (004).
+   connection. `serve` refuses to start unless the schema is current, like `fetch` (004). If the
+   database becomes unavailable later, requests get a 503.
 10. **Raw SQL in a query module; Pydantic models define the response.** A column change does not
     silently change the public contract.
 11. **New dependencies:** `fastapi`, `uvicorn` (server), `psycopg[pool]`, and the HTTP client that
@@ -62,4 +64,6 @@ use the database: the `fetch` CLI writes, the API reads.
 - A release edited before we first saw it sorts by its edit time.
 - `/repos` cannot tell a failed fetch from one that never ran, omits repos that never succeeded, and
   shows a renamed repo's old name as stale forever.
+- After a database restart the first requests can wait 5 s and get a 503: the pool discards dead
+  connections one at a time, with backoff. It then recovers without a restart. Revisit in Stage 8.
 - Exposing the API beyond localhost requires revisiting authentication and rate limits.

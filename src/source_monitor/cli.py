@@ -1,4 +1,4 @@
-"""source-monitor: fetch release feeds into Postgres. See docs/decisions/002-004.
+"""source-monitor: fetch release feeds into Postgres and serve them. See docs/decisions/002-006.
 
 Exit codes: 0 ok, 1 at least one feed failed, 2 usage or schema error.
 """
@@ -33,19 +33,25 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "urls", nargs="*", default=[DEFAULT_FEED], metavar="URL", help="Atom feed URL(s)"
     )
     commands.add_parser("migrate", help="apply pending schema migrations")
+    serve = commands.add_parser("serve", help="run the read-only HTTP API")
+    serve.add_argument("--host", default="127.0.0.1", help="default: %(default)s (no auth: 006)")
+    serve.add_argument("--port", type=int, default=8000, help="default: %(default)s")
     args = parser.parse_args(argv)
     if not args.database_url:
         parser.error("no database: set DATABASE_URL or pass --database-url")
     return args
 
 
-def _fetch(conn: psycopg.Connection, urls: list[str]) -> int:
+def _schema_is_current(conn: psycopg.Connection) -> bool:
     try:
         ensure_current(conn)
     except MigrationError as e:
         log.error("schema check failed: %s", e)
-        return 2
+        return False
+    return True
 
+
+def _fetch(conn: psycopg.Connection, urls: list[str]) -> int:
     fetched_at = datetime.now(UTC).replace(microsecond=0)
     failed = 0
     for url in urls:
@@ -76,6 +82,16 @@ def _migrate(conn: psycopg.Connection) -> int:
     return 0
 
 
+def _serve(database_url: str, host: str, port: int) -> int:
+    # Imported here so `fetch` and `migrate` don't load the web stack.
+    import uvicorn
+
+    from source_monitor.api import create_app
+
+    uvicorn.run(create_app(database_url), host=host, port=port)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     if not logging.getLogger().handlers:
@@ -84,4 +100,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     with db.connect(args.database_url) as conn:
         if args.command == "migrate":
             return _migrate(conn)
-        return _fetch(conn, args.urls)
+        if not _schema_is_current(conn):
+            return 2
+        if args.command == "fetch":
+            return _fetch(conn, args.urls)
+    return _serve(args.database_url, args.host, args.port)

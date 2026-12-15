@@ -11,6 +11,7 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Format: `uv run ruff format .`
 - Migrate: `uv run --env-file .env source-monitor migrate`
 - Run: `uv run --env-file .env source-monitor fetch`
+- Serve API: `uv run --env-file .env source-monitor serve` (docs at http://127.0.0.1:8000/docs)
 - New migration: add `src/source_monitor/migrations/NNNN_name.sql`; never edit an applied one
 
 ## Layout
@@ -32,6 +33,6 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Suggest a decision record when a choice has real trade-offs.
 
 ## Current stage
-Stage 2 — Postgres + migrations done (psycopg 3, hand-rolled forward-only migrations; ADRs 003/004). Next: Stage 3 (FastAPI).
+Stage 3 — read-only FastAPI done (cursor pagination, `serve` command; ADRs 005/006). Next: Stage 4 (job queue, retries, idempotency).
 
 Roadmap: 1 MVP → 2 Postgres + migrations → 3 FastAPI → 4 job queue, retries, idempotency → 5 logs/metrics/Docker → 6 load test + scale → 7 CI/CD → 8 failure testing.

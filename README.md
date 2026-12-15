@@ -14,3 +14,12 @@ uv run --env-file .env source-monitor migrate
 uv run --env-file .env pytest
 uv run ruff check . && uv run ruff format --check .
 ```
+
+## Use
+
+```bash
+uv run --env-file .env source-monitor fetch
+uv run --env-file .env source-monitor serve
+```
+
+API docs: http://127.0.0.1:8000/docs
