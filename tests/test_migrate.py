@@ -17,11 +17,11 @@ def connect(url):
 
 def test_applies_all_migrations_in_order_once(empty_schema_url):
     with connect(empty_schema_url) as conn:
-        assert migrate(conn) == [1, 2]
+        assert migrate(conn) == [1, 2, 3]
         assert migrate(conn) == []
 
     versions = query(empty_schema_url, "SELECT version FROM schema_migrations ORDER BY version")
-    assert versions == [(1,), (2,)]
+    assert versions == [(1,), (2,), (3,)]
 
 
 def test_ensure_current_rejects_unmigrated_database(empty_schema_url):
@@ -62,7 +62,7 @@ def test_failed_migration_leaves_no_partial_schema(empty_schema_url):
 
 
 def test_last_seen_migration_backfills_existing_rows(empty_schema_url):
-    baseline, last_seen = load_migrations()
+    baseline, last_seen = load_migrations()[:2]
     with connect(empty_schema_url) as conn:
         migrate(conn, [baseline])
         conn.execute(

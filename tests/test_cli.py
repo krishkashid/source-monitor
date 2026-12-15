@@ -66,6 +66,22 @@ def test_edited_content_adds_new_version_only_for_that_release(feed_server, db_u
     assert per_tag == {"v2.1.345": 1, "v2.1.346": 2}
 
 
+def test_reverted_content_becomes_latest_version_again(feed_server, db_url):
+    for fixture in ("releases.atom", "releases_edited.atom", "releases.atom", "releases.atom"):
+        assert run(feed_server, db_url, fixture) == 0
+
+    hashes = [
+        content_hash
+        for (content_hash,) in query(
+            db_url,
+            "SELECT v.content_hash FROM release_versions v JOIN releases r ON r.id = v.release_id"
+            " WHERE r.tag = 'v2.1.346' ORDER BY v.id",
+        )
+    ]
+    assert len(hashes) == 3
+    assert hashes[0] == hashes[2] != hashes[1]
+
+
 def test_updated_timestamp_alone_does_not_create_version(feed_server, db_url):
     run(feed_server, db_url, "releases.atom")
 

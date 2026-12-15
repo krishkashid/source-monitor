@@ -1,7 +1,7 @@
 # 001: Release identity and edit history
 
 - **Date:** 2026-12-14
-- **Status:** accepted (amended 2026-12-14, pre-implementation clarifications)
+- **Status:** accepted (amended 2026-12-14, pre-implementation clarifications; point 4 superseded by 005)
 
 ## Context
 The GitHub releases Atom feed returns the latest entries on every fetch. The same release
