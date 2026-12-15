@@ -17,11 +17,11 @@ def connect(url):
 
 def test_applies_all_migrations_in_order_once(empty_schema_url):
     with connect(empty_schema_url) as conn:
-        assert migrate(conn) == [1, 2, 3]
+        assert migrate(conn) == [1, 2, 3, 4]
         assert migrate(conn) == []
 
     versions = query(empty_schema_url, "SELECT version FROM schema_migrations ORDER BY version")
-    assert versions == [(1,), (2,), (3,)]
+    assert versions == [(1,), (2,), (3,), (4,)]
 
 
 def test_ensure_current_rejects_unmigrated_database(empty_schema_url):
@@ -72,3 +72,25 @@ def test_last_seen_migration_backfills_existing_rows(empty_schema_url):
         migrate(conn, [baseline, last_seen])
 
     assert query(empty_schema_url, "SELECT last_seen_at = first_seen_at FROM releases") == [(True,)]
+
+
+def test_first_updated_migration_backfills_from_first_version(empty_schema_url):
+    migrations = load_migrations()
+    with connect(empty_schema_url) as conn:
+        migrate(conn, migrations[:3])
+        conn.execute(
+            "INSERT INTO releases (entry_id, repo, tag, url, first_seen_at, last_seen_at)"
+            " VALUES ('e', 'o/r', 'v1', 'u', '2026-01-09T00:00:00Z', '2026-01-09T00:00:00Z')"
+        )
+        # The second version has the earlier <updated>: insertion order decides, not the timestamp.
+        conn.execute(
+            "INSERT INTO release_versions"
+            " (release_id, updated_at, content, content_hash, fetched_at)"
+            " VALUES (1, '2026-01-02T00:00:00Z', 'a', 'a', '2026-01-09T00:00:00Z'),"
+            " (1, '2026-01-01T00:00:00Z', 'b', 'b', '2026-01-09T00:00:00Z')"
+        )
+        migrate(conn, migrations[:4])
+
+    assert query(
+        empty_schema_url, "SELECT first_updated_at = '2026-01-02T00:00:00Z' FROM releases"
+    ) == [(True,)]

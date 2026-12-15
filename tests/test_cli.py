@@ -149,6 +149,17 @@ def test_refetch_updates_last_seen_but_not_first_seen(feed_server, db_url):
         assert last_seen > old
 
 
+def test_edit_does_not_change_first_updated_at(feed_server, db_url):
+    sql = "SELECT tag, first_updated_at FROM releases ORDER BY tag"
+    run(feed_server, db_url, "releases.atom")
+    before = query(db_url, sql)
+
+    run(feed_server, db_url, "releases_edited.atom")
+
+    assert before[1] == ("v2.1.346", datetime(2026, 12, 11, 19, 54, 56, tzinfo=UTC))
+    assert query(db_url, sql) == before
+
+
 def test_timestamps_stored_as_utc_instants(feed_server, db_url):
     run(feed_server, db_url, "releases.atom")
 

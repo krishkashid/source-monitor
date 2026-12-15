@@ -1,4 +1,4 @@
-"""Postgres storage for releases and their content versions. See docs/decisions/001, 003 and 005."""
+"""Postgres storage for releases and content versions. See docs/decisions/001, 003, 005, 006."""
 
 import hashlib
 from dataclasses import dataclass
@@ -35,9 +35,18 @@ def save_entries(
     with conn.transaction():
         for entry in entries:
             cur = conn.execute(
-                "INSERT INTO releases (entry_id, repo, tag, url, first_seen_at, last_seen_at)"
-                " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (entry_id) DO NOTHING",
-                (entry.entry_id, entry.repo, entry.tag, entry.url, fetched_at, fetched_at),
+                "INSERT INTO releases"
+                " (entry_id, repo, tag, url, first_updated_at, first_seen_at, last_seen_at)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (entry_id) DO NOTHING",
+                (
+                    entry.entry_id,
+                    entry.repo,
+                    entry.tag,
+                    entry.url,
+                    entry.updated_at,
+                    fetched_at,
+                    fetched_at,
+                ),
             )
             new_releases += cur.rowcount
             # Locks the release row, so the latest-version check below cannot race another writer.
