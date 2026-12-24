@@ -22,26 +22,35 @@ log = logging.getLogger("source_monitor")
 
 def process(conn: psycopg.Connection, claim: Claim) -> bool:
     """Fetch a claimed feed and record the outcome. False if the fetch failed."""
+    started = time.monotonic()
+    fields = {"feed_id": claim.feed_id, "claim_no": claim.claim_no, "url": claim.url}
+
+    def timed(**extra: object) -> dict[str, object]:
+        duration_ms = round((time.monotonic() - started) * 1000)
+        return {"fields": {**fields, "duration_ms": duration_ms, **extra}}
+
     try:
         try:
             entries = parse_feed(fetch_feed(claim.url))
         except FeedError as e:
             log.error(
-                "feed=%s class=%s error=%s msg=%s", claim.url, e.error_class, type(e).__name__, e
+                "fetch_failed",
+                extra=timed(error_class=e.error_class, error=type(e).__name__, msg=str(e)),
             )
             feed_queue.fail(conn, claim, e.error_class, str(e), e.retry_after)
             return False
         result = feed_queue.complete(conn, claim, entries)
     except ClaimLost as e:
         # Not a failure: whoever took over the feed records its outcome.
-        log.warning("claim lost: %s", e)
+        log.warning("claim_lost", extra=timed(msg=str(e)))
         return True
     log.info(
-        "feed=%s entries=%d new_releases=%d new_versions=%d",
-        claim.url,
-        len(entries),
-        result.new_releases,
-        result.new_versions,
+        "fetch_ok",
+        extra=timed(
+            entries=len(entries),
+            new_releases=result.new_releases,
+            new_versions=result.new_versions,
+        ),
     )
     return True
 
@@ -58,11 +67,11 @@ def run_worker(conn: psycopg.Connection) -> None:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    log.info("worker started")
+    log.info("worker_started")
     while not stopping:
         claim = feed_queue.claim_next(conn)
         if claim is None:
             time.sleep(POLL_INTERVAL)
         else:
             process(conn, claim)
-    log.info("worker stopped")
+    log.info("worker_stopped")

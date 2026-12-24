@@ -111,7 +111,8 @@ def _version_cursor(cursor: str) -> int:
 
 
 def _database_unavailable(request: Request, exc: Exception) -> JSONResponse:
-    log.error("path=%s error=%s msg=%s", request.url.path, type(exc).__name__, exc)
+    fields = {"path": request.url.path, "error": type(exc).__name__, "msg": str(exc)}
+    log.error("database_unavailable", extra={"fields": fields})
     return JSONResponse({"detail": "database unavailable"}, status_code=503)
 
 

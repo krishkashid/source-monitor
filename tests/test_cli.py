@@ -98,13 +98,19 @@ def test_updated_timestamp_alone_does_not_create_version(feed_server, db_url):
     assert count_rows(db_url, "release_versions") == 2
 
 
+def logged(caplog, event):
+    """Fields of the only log record for this event."""
+    [record] = [r for r in caplog.records if r.getMessage() == event]
+    return record.fields
+
+
 def test_malformed_xml_writes_nothing_and_fails(feed_server, db_url, caplog):
     with caplog.at_level(logging.ERROR):
         assert run(feed_server, db_url, "malformed.atom") == 1
 
     assert count_rows(db_url, "releases") == 0
     assert count_rows(db_url, "release_versions") == 0
-    assert "class=unknown" in caplog.text
+    assert logged(caplog, "fetch_failed")["error_class"] == "unknown"
 
 
 def test_entry_missing_content_rejects_whole_feed(feed_server, db_url, caplog):
@@ -112,7 +118,7 @@ def test_entry_missing_content_rejects_whole_feed(feed_server, db_url, caplog):
         assert run(feed_server, db_url, "missing_content.atom") == 1
 
     assert count_rows(db_url, "releases") == 0
-    assert "missing <content>" in caplog.text
+    assert "missing <content>" in logged(caplog, "fetch_failed")["msg"]
 
 
 def test_http_404_logged_as_permanent_and_fails(feed_server, db_url, caplog):
@@ -122,8 +128,9 @@ def test_http_404_logged_as_permanent_and_fails(feed_server, db_url, caplog):
         assert run(feed_server, db_url, "does-not-exist.atom") == 1
 
     assert count_rows(db_url, "releases") == 0
-    assert "class=permanent" in caplog.text
-    assert url in caplog.text
+    failure = logged(caplog, "fetch_failed")
+    assert failure["error_class"] == "permanent"
+    assert failure["url"] == url
 
 
 def test_one_failing_feed_does_not_stop_others(feed_server, db_url):
@@ -176,7 +183,7 @@ def test_fetch_refuses_unmigrated_database(feed_server, empty_schema_url, caplog
     with caplog.at_level(logging.ERROR):
         assert run(feed_server, empty_schema_url, "releases.atom") == 2
 
-    assert "database is behind" in caplog.text
+    assert "database is behind" in logged(caplog, "schema_check_failed")["msg"]
 
 
 def test_migrate_command_then_fetch_succeeds(feed_server, empty_schema_url):

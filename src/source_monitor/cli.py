@@ -12,6 +12,7 @@ import psycopg
 
 from source_monitor import db, feed_queue
 from source_monitor.feed import is_feed_url
+from source_monitor.logs import setup_logging
 from source_monitor.migrate import MigrationError, ensure_current, migrate
 from source_monitor.worker import process, run_worker
 
@@ -49,7 +50,7 @@ def _schema_is_current(conn: psycopg.Connection) -> bool:
     try:
         ensure_current(conn)
     except MigrationError as e:
-        log.error("schema check failed: %s", e)
+        log.error("schema_check_failed", extra={"fields": {"msg": str(e)}})
         return False
     return True
 
@@ -57,39 +58,46 @@ def _schema_is_current(conn: psycopg.Connection) -> bool:
 def _fetch(conn: psycopg.Connection, urls: list[str]) -> int:
     feeds = feed_queue.list_feeds(conn)
     if unknown := [url for url in urls if url not in feeds]:
-        log.error("not registered, run `feeds add` first: %s", " ".join(unknown))
+        log.error(
+            "feeds_not_registered", extra={"fields": {"urls": unknown, "hint": "run `feeds add`"}}
+        )
         return 2
     urls = urls or [url for url, live in feeds.items() if live]
     if not urls:
-        log.error("no live feeds: run `feeds add` or `feeds revive`")
+        log.error("no_live_feeds", extra={"fields": {"hint": "run `feeds add` or `feeds revive`"}})
         return 2
     failed = 0
     for url in urls:
         if not feeds[url]:
             failed += 1
-            log.error("feed=%s is dead: run `feeds revive`", url)
+            log.error("feed_dead", extra={"fields": {"url": url, "hint": "run `feeds revive`"}})
         elif claim := feed_queue.claim_feed(conn, url):
             failed += not process(conn, claim)
         else:
-            log.warning("feed=%s skipped: another worker has it", url)
+            log.warning(
+                "feed_skipped", extra={"fields": {"url": url, "msg": "another worker has it"}}
+            )
     return 1 if failed else 0
 
 
 def _feeds_add(conn: psycopg.Connection, url: str) -> int:
     if not is_feed_url(url):
         # The URL is not echoed: it may hold a password.
-        log.error("need an http(s) URL without a user name or password")
+        log.error(
+            "feed_url_rejected",
+            extra={"fields": {"msg": "need an http(s) URL without a user name or password"}},
+        )
         return 2
     added = feed_queue.add_feed(conn, url)
-    log.info("feed=%s %s", url, "added" if added else "already registered")
+    log.info("feed_added" if added else "feed_already_registered", extra={"fields": {"url": url}})
     return 0
 
 
 def _feeds_revive(conn: psycopg.Connection, url: str) -> int:
     if not feed_queue.revive_feed(conn, url):
-        log.error("not registered: %s", url)
+        log.error("feed_not_registered", extra={"fields": {"url": url}})
         return 2
-    log.info("feed=%s revived", url)
+    log.info("feed_revived", extra={"fields": {"url": url}})
     return 0
 
 
@@ -97,9 +105,9 @@ def _migrate(conn: psycopg.Connection) -> int:
     try:
         applied = migrate(conn)
     except MigrationError as e:
-        log.error("migrate failed: %s", e)
+        log.error("migrate_failed", extra={"fields": {"msg": str(e)}})
         return 2
-    log.info("migrations applied=%s", applied or "none")
+    log.info("migrations_applied", extra={"fields": {"versions": applied}})
     return 0
 
 
@@ -109,14 +117,14 @@ def _serve(database_url: str, host: str, port: int) -> int:
 
     from source_monitor.api import create_app
 
-    uvicorn.run(create_app(database_url), host=host, port=port)
+    # log_config=None leaves uvicorn's loggers to our JSON handler.
+    uvicorn.run(create_app(database_url), host=host, port=port, log_config=None)
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
-    if not logging.getLogger().handlers:
-        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    setup_logging({"worker": "worker", "serve": "api"}.get(args.command, "cli"))
 
     with db.connect(args.database_url) as conn:
         if args.command == "migrate":
