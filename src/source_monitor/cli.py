@@ -77,7 +77,8 @@ def _fetch(conn: psycopg.Connection, urls: list[str]) -> int:
 
 def _feeds_add(conn: psycopg.Connection, url: str) -> int:
     if not is_feed_url(url):
-        log.error("not an http(s) URL: %s", url)
+        # The URL is not echoed: it may hold a password.
+        log.error("need an http(s) URL without a user name or password")
         return 2
     added = feed_queue.add_feed(conn, url)
     log.info("feed=%s %s", url, "added" if added else "already registered")

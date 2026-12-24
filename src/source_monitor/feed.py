@@ -65,14 +65,24 @@ def classify_status(status: int) -> ErrorClass:
 
 
 def is_feed_url(url: str) -> bool:
-    """True for a well-formed http(s) URL. urllib itself would also open file:// and others."""
+    """True for a well-formed http(s) URL without credentials.
+
+    urllib itself would also open file:// and others. It cannot fetch `user:password@host`, and the
+    password would end up in the database and logs.
+    """
     try:
         parts = urllib.parse.urlsplit(url)
         _ = parts.port  # raises ValueError if malformed
     except ValueError:
         return False
     printable_ascii = url.isascii() and url.isprintable() and " " not in url
-    return printable_ascii and parts.scheme in ("http", "https") and bool(parts.hostname)
+    has_credentials = parts.username is not None or parts.password is not None
+    return (
+        printable_ascii
+        and parts.scheme in ("http", "https")
+        and bool(parts.hostname)
+        and not has_credentials
+    )
 
 
 def parse_retry_after(value: str | None) -> timedelta | None:
