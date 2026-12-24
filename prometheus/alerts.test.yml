@@ -1,0 +1,62 @@
+# Run: docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts.test.yml
+# Test time starts at Unix time 0, so a last success of 0 is "at the start of the test".
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: feed with no success goes stale after 3 h plus the hold
+    interval: 1m
+    input_series:
+      - series: 'source_monitor_feed_last_success_timestamp_seconds{url="u"}'
+        values: "0+0x240"
+    alert_rule_test:
+      - eval_time: 3h14m
+        alertname: FeedStale
+        exp_alerts: []
+      - eval_time: 3h17m
+        alertname: FeedStale
+        exp_alerts:
+          - exp_labels:
+              url: u
+            exp_annotations:
+              summary: "No successful fetch of u in over 3 hours"
+
+  - name: feed that succeeds every hour never goes stale
+    interval: 1m
+    input_series:
+      - series: 'source_monitor_feed_last_success_timestamp_seconds{url="u"}'
+        values: "0x59 3600x59 7200x59 10800x59 14400x59"
+    alert_rule_test:
+      - eval_time: 4h30m
+        alertname: FeedStale
+        exp_alerts: []
+
+  - name: failed scrapes fire after 5 min
+    interval: 1m
+    input_series:
+      - series: 'up{job="source-monitor", instance="api:8000"}'
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MetricsDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MetricsDown
+        exp_alerts:
+          - exp_labels:
+              job: source-monitor
+              instance: api:8000
+            exp_annotations:
+              summary: "Cannot scrape the API: API or Postgres is down"
+
+  - name: successful scrapes do not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="source-monitor", instance="api:8000"}'
+        values: "1+0x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MetricsDown
+        exp_alerts: []

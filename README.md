@@ -31,10 +31,19 @@ API docs: http://127.0.0.1:8000/docs
 ## Run in containers
 
 ```bash
-docker compose up -d --build   # postgres, migrate, worker, api
+docker compose up -d --build   # postgres, migrate, worker, api, prometheus
 docker compose run --rm worker feeds add https://github.com/anthropics/claude-code/releases.atom
 docker compose logs -f worker
-docker compose stop worker api
+docker compose stop worker api prometheus
 ```
 
 `--build` picks up code changes. The API is on http://127.0.0.1:8000, so stop a local `serve` first.
+
+## Alerts
+
+Alerts show at http://127.0.0.1:9090/alerts and are not sent anywhere, so look there
+(see `docs/decisions/008-observability-and-containers.md`). After changing a rule:
+
+```bash
+docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts.test.yml
+```

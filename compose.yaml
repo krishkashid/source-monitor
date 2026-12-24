@@ -55,5 +55,17 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - api
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  promdata:

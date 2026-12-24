@@ -6,7 +6,8 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Install/sync: `uv sync`
 - Add dependency: `uv add <pkg>` (dev: `uv add --dev <pkg>`) — never pip install
 - Local Postgres: `docker compose up -d postgres` (port 5433; see `.env.example`)
-- Whole stack in containers: `docker compose up -d --build`
+- Whole stack in containers: `docker compose up -d --build` (alerts: http://127.0.0.1:9090/alerts)
+- Alert rule tests: `docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts.test.yml`
 - Tests: `uv run --env-file .env pytest` (needs `TEST_DATABASE_URL`, db name must end in `_test`)
 - Lint: `uv run ruff check .` (fix: `--fix`)
 - Format: `uv run ruff format .`
@@ -35,6 +36,6 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Suggest a decision record when a choice has real trade-offs.
 
 ## Current stage
-Stage 4 — feed queue done (leases, fencing, retries, `worker` command; ADR 007). Next: Stage 5 (logs/metrics/Docker).
+Stage 5 — JSON logs, `/metrics`, Prometheus alert rules, watchdog and containers done (ADR 008). Next: Stage 6 (load test + scale).
 
 Roadmap: 1 MVP → 2 Postgres + migrations → 3 FastAPI → 4 job queue, retries, idempotency → 5 logs/metrics/Docker → 6 load test + scale → 7 CI/CD → 8 failure testing.

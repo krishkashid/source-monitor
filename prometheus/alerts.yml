@@ -1,0 +1,15 @@
+# See docs/decisions/008. Alerts show in the Prometheus UI only. Test: alerts.test.yml.
+groups:
+  - name: source-monitor
+    rules:
+      - alert: FeedStale
+        # 3 h is several missed chances: the fetch interval and the backoff cap are both 1 h.
+        expr: time() - source_monitor_feed_last_success_timestamp_seconds > 3 * 3600
+        for: 15m
+        annotations:
+          summary: "No successful fetch of {{ $labels.url }} in over 3 hours"
+      - alert: MetricsDown
+        expr: up{job="source-monitor"} == 0
+        for: 5m
+        annotations:
+          summary: "Cannot scrape the API: API or Postgres is down"
