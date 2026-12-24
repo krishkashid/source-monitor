@@ -14,11 +14,11 @@ from typing import Annotated
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
-from source_monitor import queries
+from source_monitor import metrics, queries
 from source_monitor.migrate import MigrationError, ensure_current
 
 POOL_MAX_SIZE = 10
@@ -154,6 +154,12 @@ def create_app(database_url: str) -> FastAPI:
         except MigrationError as e:
             raise HTTPException(503, f"schema check failed: {e}") from e
         return {"status": "ready"}
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    def get_metrics() -> PlainTextResponse:
+        with pool.connection() as conn:
+            feeds = queries.list_feed_states(conn)
+        return PlainTextResponse(metrics.render(feeds), media_type=metrics.CONTENT_TYPE)
 
     @app.get("/repos")
     def list_repos() -> list[Repo]:

@@ -7,6 +7,8 @@ from typing import Any
 import psycopg
 from psycopg.rows import class_row
 
+from source_monitor.feed_queue import MAX_STRIKES
+
 
 @dataclass(frozen=True)
 class Repo:
@@ -150,4 +152,29 @@ def get_version(conn: psycopg.Connection, release_id: int, version_id: int) -> V
             (release_id, version_id),
         )
         .fetchone()
+    )
+
+
+@dataclass(frozen=True)
+class FeedState:
+    url: str
+    last_success: float  # Unix time; 0 if the feed never succeeded
+    dead: bool
+    overdue_seconds: float  # 0 if not due yet, or dead
+
+
+def list_feed_states(conn: psycopg.Connection) -> list[FeedState]:
+    return (
+        conn.cursor(row_factory=class_row(FeedState))
+        .execute(
+            "SELECT url,"
+            " coalesce(extract(epoch FROM last_success_at), 0)::float8 AS last_success,"
+            " strikes >= %(max)s AS dead,"
+            " CASE WHEN strikes >= %(max)s THEN 0"
+            " ELSE greatest(extract(epoch FROM now() - next_run_at), 0) END::float8"
+            " AS overdue_seconds"
+            " FROM feeds ORDER BY id",
+            {"max": MAX_STRIKES},
+        )
+        .fetchall()
     )
