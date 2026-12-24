@@ -1,0 +1,7 @@
+# Send only what the Dockerfile copies, so .env can never reach an image.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__

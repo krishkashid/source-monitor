@@ -5,7 +5,8 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 ## Commands
 - Install/sync: `uv sync`
 - Add dependency: `uv add <pkg>` (dev: `uv add --dev <pkg>`) — never pip install
-- Local Postgres: `docker compose up -d` (port 5433; see `.env.example`)
+- Local Postgres: `docker compose up -d postgres` (port 5433; see `.env.example`)
+- Whole stack in containers: `docker compose up -d --build`
 - Tests: `uv run --env-file .env pytest` (needs `TEST_DATABASE_URL`, db name must end in `_test`)
 - Lint: `uv run ruff check .` (fix: `--fix`)
 - Format: `uv run ruff format .`

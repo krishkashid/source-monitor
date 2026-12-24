@@ -1,3 +1,17 @@
+# Local stack. See docs/decisions/008. Every published port is bound to loopback (no auth: 006).
+x-app: &app
+  build: .
+  image: source-monitor
+  environment:
+    # Local-only credentials, as in .env.example.
+    DATABASE_URL: postgresql://source_monitor:source_monitor@postgres:5432/source_monitor
+
+x-after-migrate: &after-migrate
+  postgres:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+
 services:
   postgres:
     image: postgres:17
@@ -10,10 +24,36 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U source_monitor"]
+      # Over TCP: the temporary server that initialises a new volume listens only on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U source_monitor"]
       interval: 2s
       retries: 15
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on: *after-migrate
+    # Without an init process the worker is PID 1 and its watchdog signal is ignored.
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+  api:
+    <<: *app
+    command: ["serve", "--host", "0.0.0.0"]
+    depends_on: *after-migrate
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
 
 volumes:
   pgdata:

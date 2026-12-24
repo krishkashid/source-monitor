@@ -9,7 +9,7 @@ Learning project: built in stages (see `CLAUDE.md`).
 ```bash
 uv sync
 cp .env.example .env
-docker compose up -d
+docker compose up -d postgres
 uv run --env-file .env source-monitor migrate
 uv run --env-file .env pytest
 uv run ruff check . && uv run ruff format --check .
@@ -27,3 +27,14 @@ uv run --env-file .env source-monitor serve
 A feed that keeps failing permanently is marked dead; `source-monitor feeds revive URL` retries it.
 
 API docs: http://127.0.0.1:8000/docs
+
+## Run in containers
+
+```bash
+docker compose up -d --build   # postgres, migrate, worker, api
+docker compose run --rm worker feeds add https://github.com/anthropics/claude-code/releases.atom
+docker compose logs -f worker
+docker compose stop worker api
+```
+
+`--build` picks up code changes. The API is on http://127.0.0.1:8000, so stop a local `serve` first.
