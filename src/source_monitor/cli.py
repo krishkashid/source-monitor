@@ -1,21 +1,19 @@
-"""source-monitor: fetch release feeds into Postgres and serve them. See docs/decisions/002-006.
+"""source-monitor: fetch release feeds into Postgres and serve them. See docs/decisions/002-007.
 
-Exit codes: 0 ok, 1 at least one feed failed, 2 usage or schema error.
+Exit codes: 0 ok, 1 at least one feed failed in `fetch`, 2 usage or schema error.
 """
 
 import argparse
 import logging
 import os
 from collections.abc import Sequence
-from datetime import UTC, datetime
 
 import psycopg
 
-from source_monitor import db
-from source_monitor.feed import FeedError, fetch_feed, parse_feed
+from source_monitor import db, feed_queue
+from source_monitor.feed import is_feed_url
 from source_monitor.migrate import MigrationError, ensure_current, migrate
-
-DEFAULT_FEED = "https://github.com/anthropics/claude-code/releases.atom"
+from source_monitor.worker import process, run_worker
 
 log = logging.getLogger("source_monitor")
 
@@ -28,10 +26,15 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="Postgres URL (default: $DATABASE_URL)",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    fetch = commands.add_parser("fetch", help="fetch feeds and store new releases/versions")
+    fetch = commands.add_parser("fetch", help="fetch registered feeds now, due or not")
     fetch.add_argument(
-        "urls", nargs="*", default=[DEFAULT_FEED], metavar="URL", help="Atom feed URL(s)"
+        "urls", nargs="*", metavar="URL", help="registered feed URL(s) (default: all live feeds)"
     )
+    commands.add_parser("worker", help="fetch feeds as they become due, until stopped")
+    feeds = commands.add_parser("feeds", help="manage registered feeds")
+    feed_commands = feeds.add_subparsers(dest="feeds_command", required=True)
+    feed_commands.add_parser("add", help="register an Atom feed").add_argument("url")
+    feed_commands.add_parser("revive", help="retry a dead feed").add_argument("url")
     commands.add_parser("migrate", help="apply pending schema migrations")
     serve = commands.add_parser("serve", help="run the read-only HTTP API")
     serve.add_argument("--host", default="127.0.0.1", help="default: %(default)s (no auth: 006)")
@@ -52,24 +55,41 @@ def _schema_is_current(conn: psycopg.Connection) -> bool:
 
 
 def _fetch(conn: psycopg.Connection, urls: list[str]) -> int:
-    fetched_at = datetime.now(UTC).replace(microsecond=0)
+    feeds = feed_queue.list_feeds(conn)
+    if unknown := [url for url in urls if url not in feeds]:
+        log.error("not registered, run `feeds add` first: %s", " ".join(unknown))
+        return 2
+    urls = urls or [url for url, live in feeds.items() if live]
+    if not urls:
+        log.error("no live feeds: run `feeds add` or `feeds revive`")
+        return 2
     failed = 0
     for url in urls:
-        try:
-            entries = parse_feed(fetch_feed(url))
-        except FeedError as e:
+        if not feeds[url]:
             failed += 1
-            log.error("feed=%s class=%s error=%s msg=%s", url, e.error_class, type(e).__name__, e)
-            continue
-        result = db.save_entries(conn, entries, fetched_at)
-        log.info(
-            "feed=%s entries=%d new_releases=%d new_versions=%d",
-            url,
-            len(entries),
-            result.new_releases,
-            result.new_versions,
-        )
+            log.error("feed=%s is dead: run `feeds revive`", url)
+        elif claim := feed_queue.claim_feed(conn, url):
+            failed += not process(conn, claim)
+        else:
+            log.warning("feed=%s skipped: another worker has it", url)
     return 1 if failed else 0
+
+
+def _feeds_add(conn: psycopg.Connection, url: str) -> int:
+    if not is_feed_url(url):
+        log.error("not an http(s) URL: %s", url)
+        return 2
+    added = feed_queue.add_feed(conn, url)
+    log.info("feed=%s %s", url, "added" if added else "already registered")
+    return 0
+
+
+def _feeds_revive(conn: psycopg.Connection, url: str) -> int:
+    if not feed_queue.revive_feed(conn, url):
+        log.error("not registered: %s", url)
+        return 2
+    log.info("feed=%s revived", url)
+    return 0
 
 
 def _migrate(conn: psycopg.Connection) -> int:
@@ -104,4 +124,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         if args.command == "fetch":
             return _fetch(conn, args.urls)
+        if args.command == "feeds":
+            return (_feeds_add if args.feeds_command == "add" else _feeds_revive)(conn, args.url)
+        if args.command == "worker":
+            run_worker(conn)
+            return 0
     return _serve(args.database_url, args.host, args.port)

@@ -1,7 +1,7 @@
 # 002: Fetch failure handling
 
 - **Date:** 2026-12-14
-- **Status:** accepted (amended 2026-12-14, pre-implementation clarifications)
+- **Status:** accepted (amended 2026-12-14, pre-implementation clarifications; point 2 superseded by 007)
 
 ## Context
 A fetch can fail by timeout, HTTP error, or a 200 response with malformed XML. The tool will

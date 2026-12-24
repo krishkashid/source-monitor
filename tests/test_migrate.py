@@ -17,11 +17,11 @@ def connect(url):
 
 def test_applies_all_migrations_in_order_once(empty_schema_url):
     with connect(empty_schema_url) as conn:
-        assert migrate(conn) == [1, 2, 3, 4]
+        assert migrate(conn) == [1, 2, 3, 4, 5]
         assert migrate(conn) == []
 
     versions = query(empty_schema_url, "SELECT version FROM schema_migrations ORDER BY version")
-    assert versions == [(1,), (2,), (3,), (4,)]
+    assert versions == [(1,), (2,), (3,), (4,), (5,)]
 
 
 def test_ensure_current_rejects_unmigrated_database(empty_schema_url):

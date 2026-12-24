@@ -52,7 +52,7 @@ def migrated_url() -> str:
 @pytest.fixture
 def db_url(migrated_url: str) -> str:
     with psycopg.connect(migrated_url, autocommit=True) as conn:
-        conn.execute("TRUNCATE releases, release_versions RESTART IDENTITY")
+        conn.execute("TRUNCATE feeds, releases, release_versions RESTART IDENTITY")
     return migrated_url
 
 
