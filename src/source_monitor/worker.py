@@ -16,6 +16,9 @@ from source_monitor.feed import FeedError, fetch_feed, parse_feed
 from source_monitor.feed_queue import Claim, ClaimLost
 
 POLL_INTERVAL = 5.0
+# Seconds one claim and fetch may take. Under feed_queue.LEASE, so a stuck worker is gone before
+# another one claims its feed.
+WATCHDOG_SECONDS = 90
 
 log = logging.getLogger("source_monitor")
 
@@ -29,6 +32,8 @@ def process(conn: psycopg.Connection, claim: Claim) -> bool:
         duration_ms = round((time.monotonic() - started) * 1000)
         return {"fields": {**fields, "duration_ms": duration_ms, **extra}}
 
+    # Names the feed if the watchdog kills the process, which logs nothing itself.
+    log.info("fetch_started", extra={"fields": fields})
     try:
         try:
             entries = parse_feed(fetch_feed(claim.url))
@@ -67,11 +72,15 @@ def run_worker(conn: psycopg.Connection) -> None:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    # The default action kills the process. A Python handler would not run while C code is stuck.
+    signal.signal(signal.SIGALRM, signal.SIG_DFL)
     log.info("worker_started")
     while not stopping:
+        signal.alarm(WATCHDOG_SECONDS)
         claim = feed_queue.claim_next(conn)
+        if claim is not None:
+            process(conn, claim)
+        signal.alarm(0)
         if claim is None:
             time.sleep(POLL_INTERVAL)
-        else:
-            process(conn, claim)
     log.info("worker_stopped")

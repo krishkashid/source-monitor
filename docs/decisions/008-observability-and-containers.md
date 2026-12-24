@@ -32,7 +32,8 @@ look alike. In the local database the only feed had gone 8 days without a succes
 5. **Watchdog:** the worker sets `signal.alarm(90)` for each claim and fetch, and clears it before
    sleeping. If it fires, the process dies and Docker restarts it. 90 s is under the 2 min lease.
    The worker container needs `init: true`: the kernel ignores signals with a default action sent to
-   PID 1.
+   PID 1. The kill itself logs nothing, so every fetch logs `fetch_started` first: the last such
+   line before a restart names the feed.
 6. **Containers:** one application image, run by these services:
 
 | Service | Role |
