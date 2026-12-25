@@ -19,11 +19,12 @@ look alike. In the local database the only feed had gone 8 days without a succes
    timestamp (`0` if never) and a dead flag. Across feeds: the age of the oldest overdue feed.
    If the database is unreachable, `/metrics` returns 503.
 3. **Prometheus** runs as a Compose service with a pinned image and a data volume. It scrapes the
-   API and evaluates two rules:
+   API and evaluates three rules:
 
 | Alert | Fires when | Catches |
 |---|---|---|
 | `FeedStale` | No success for 3 h, held for 15 min | Dead feed, stopped or stuck worker, long feed outage |
+| `FeedDead` | The dead flag is 1, no hold (added 2026-12-25) | Dead feed, at once; `FeedStale` still fires later, as a backstop |
 | `MetricsDown` | Scraping the API fails for 5 min | API or Postgres down, when `FeedStale` has no data |
 
    The fetch interval and the backoff cap are both 1 h, so 3 h is several missed chances. The hold
@@ -75,7 +76,7 @@ look alike. In the local database the only feed had gone 8 days without a succes
 ## Verification
 | Break | Expected |
 |---|---|
-| `promtool test rules` with made-up series | Both rules fire on schedule |
+| `promtool test rules` with made-up series | All rules fire on schedule |
 | Stop Postgres for over 5 min | Worker restarts until it recovers; `MetricsDown` fires |
 | Feed server that holds back headers past 90 s | Watchdog fires, worker restarts, feed gets a strike |
 | Stop the worker | Last success ages; `FeedStale` fires after about 3 h |
