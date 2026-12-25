@@ -1,0 +1,41 @@
+# Load test stack, layered over compose.yaml. Run from the repository root:
+#   docker compose -f compose.yaml -f loadtest/compose.load.yaml up -d --build
+# It publishes the same ports as the development stack, so stop that one first.
+
+# A separate project has its own volumes. Without the two -f flags, `down -v` deletes development data.
+name: source-monitor-load
+
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    volumes:
+      # Paths are relative to the directory of compose.yaml. Runs only on a new volume.
+      - ./loadtest/enable-stats.sql:/docker-entrypoint-initdb.d/enable-stats.sql:ro
+
+  fakefeed:
+    build: .
+    image: source-monitor
+    entrypoint: ["python", "/loadtest/fake_feed.py"]
+    command: ["--host", "0.0.0.0"]
+    volumes:
+      - ./loadtest:/loadtest:ro
+    # No restart policy: the releases are in memory, so a restart would record false reverts.
+
+  k6:
+    image: grafana/k6:2.4.0
+    # Not started by `up`: run it with `run --rm k6`.
+    profiles: ["k6"]
+    command: ["run", "/loadtest/api.js"]
+    environment:
+      # k6 otherwise reports usage to Grafana.
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./loadtest:/loadtest:ro
+    depends_on:
+      api:
+        condition: service_started
+
+  worker:
+    depends_on:
+      fakefeed:
+        condition: service_started
