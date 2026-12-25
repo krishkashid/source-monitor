@@ -1,7 +1,7 @@
 # 011: Failure testing
 
 - **Date:** 2026-12-25
-- **Status:** proposed (design agreed; experiments not yet run)
+- **Status:** proposed (design agreed; experiments run 2026-12-25)
 
 ## Context
 Tests already show that a killed worker, SIGTERM during a fetch, a superseded claim and a failed save
@@ -30,28 +30,42 @@ when the database is down or hung, or when a fault of ours keeps hitting a healt
    not recover by itself. Everything else is a follow-up.
 
 ## Predictions
-To be written before the first full run, but after 20 s checks of the scripts. Those showed: with
-Postgres stopped, the API answered 503 after 5 s and the worker restarted in a loop; with Postgres
-paused, an API request got no answer within the script's 30 s. Both recovered.
-
-| # | Recovers by itself? | How long after the fault ends | Signal, and after how long |
-|---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 4 | | | |
-
-Experiment 3 has no prediction: its test already states the behaviour.
+None: the user chose to run without them. Before the full runs, 20 s checks of the scripts had shown
+that with Postgres stopped the API answered 503 after 5 s and the worker restarted in a loop, that
+with Postgres paused an API request got no answer within 30 s, and that both recovered.
 
 ## Results
-Experiment 3 (`tests/test_failures.py`): as expected. A healthy feed is dead after six blocked saves.
-Its only signals are `source_monitor_feed_dead`, which no alert rule reads, and `FeedStale` after
-3 h. The worker logs nothing when the watchdog kills it.
+Run 2026-12-25, one run each. Times come from a sample every 10 to 15 s.
 
-Experiments 1, 2 and 4: not yet run.
+| # | Expected met? | Recovery | Signal |
+|---|---|---|---|
+| 1 Postgres stopped 6 min | Yes | By itself; feed fetched within 53 s of Postgres starting | API 503 after 5 s; `MetricsDown` fired about 5.5 min into the outage; worker restarted 15 times |
+| 2 Postgres paused 6 min | **Partly** | By itself; feed fetched within 10 s of unpausing | `MetricsDown` fired about 5.5 min into the outage; later API requests got 503 after 5 s |
+| 3 Save blocked past the watchdog | Yes | Retry succeeds; after six in a row, only `feeds revive` | `source_monitor_feed_dead`; no log line from the kill |
+| 4 Worker killed during a fetch | Yes | Docker restarted it each time; after six kills, only `feeds revive` | `source_monitor_feed_dead`; no alert seen |
+
+The invariants held in every run, apart from the dead feed that experiments 3 and 4 cause on purpose.
+
+Findings:
+- **The API can hang on a hung database.** The first request after the pause got no answer within
+  30 s, so "503 in bounded time" was not met. The likely cause is that nothing limits a query on a
+  pooled connection (no statement or socket timeout); not verified. One connection was open here.
+  Under load, more requests may hang; not tested.
+- **A dead feed raises no alert at once.** No rule reads `source_monitor_feed_dead`. `FeedStale`
+  should fire 3 h after the last success; not observed in these runs.
+- **A hung database costs the worker 90 s, then 130 s per retry.** The watchdog kills the first
+  query; later starts give up at the driver's default connect timeout.
+- **A stopped database leaves the worker in a restart loop,** with Docker's delay growing to about
+  1 min, which also delays recovery by up to that much.
+- The first version of the experiment 4 script set a lease on a free feed, which added a strike, so
+  the feed died after five kills. Fixed, and the experiment rerun.
+
+Under the fix policy, data was never wrong and both outages recovered without help. The dead feed in
+3 and 4 does not, but that is the accepted behaviour from 007 and 008; whether to keep it is open.
 
 ## Alternatives considered
 - **A separate crash counter with a higher limit:** fairer to healthy feeds, but needs a migration.
-  Decide after the results.
+  Still open.
 - **Never striking on a crash:** a feed that crashes its worker would be retried forever.
 - **A chaos tool (Toxiproxy, Pumba):** `docker compose stop`, `pause` and `kill` cover these cases
   without a new dependency.

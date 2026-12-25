@@ -117,7 +117,11 @@ def worker_crash(kills: int) -> None:
     for kill in range(1, kills + 1):
         claim_no = sql("SELECT claim_no FROM feeds")
         # Stands in for waiting two minutes.
-        sql("UPDATE feeds SET locked_until = now(), next_run_at = now()")
+        # Only a lease that exists: setting one on a free feed would add a strike at the next claim.
+        sql(
+            "UPDATE feeds SET next_run_at = now(),"
+            " locked_until = CASE WHEN locked_until IS NOT NULL THEN now() END"
+        )
         give_up_at = time.monotonic() + 120
         while sql("SELECT claim_no FROM feeds") == claim_no:
             if time.monotonic() > give_up_at:

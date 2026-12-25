@@ -13,7 +13,7 @@ repository root, and keep the Mac awake (`caffeinate -i`).
 |---|---|---|
 | 1 | `uv run python failure/run.py postgres-stop` | 8 min |
 | 2 | `uv run python failure/run.py postgres-pause` | 10 min |
-| 4 | `uv run python failure/run.py worker-crash` | 3 min |
+| 4 | `uv run python failure/run.py worker-crash` | 1 min |
 
 `--outage 20` or `--kills 1` makes a short run that only checks the script.
 
