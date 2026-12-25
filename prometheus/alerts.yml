@@ -8,6 +8,11 @@ groups:
         for: 15m
         annotations:
           summary: "No successful fetch of {{ $labels.url }} in over 3 hours"
+      - alert: FeedDead
+        # No hold: a dead feed stays dead until revived. FeedStale still fires too, as a backstop.
+        expr: source_monitor_feed_dead == 1
+        annotations:
+          summary: "Feed {{ $labels.url }} is dead: check logs, then run `source-monitor feeds revive {{ $labels.url }}`"
       - alert: MetricsDown
         expr: up{job="source-monitor"} == 0
         for: 5m

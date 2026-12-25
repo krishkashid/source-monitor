@@ -33,6 +33,26 @@ tests:
         alertname: FeedStale
         exp_alerts: []
 
+  - name: dead feed alerts at once and clears when revived
+    interval: 1m
+    input_series:
+      - series: 'source_monitor_feed_dead{url="u"}'
+        values: "0x4 1x4 0x4"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FeedDead
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: FeedDead
+        exp_alerts:
+          - exp_labels:
+              url: u
+            exp_annotations:
+              summary: "Feed u is dead: check logs, then run `source-monitor feeds revive u`"
+      - eval_time: 11m
+        alertname: FeedDead
+        exp_alerts: []
+
   - name: failed scrapes fire after 5 min
     interval: 1m
     input_series:
