@@ -1,7 +1,7 @@
 # 010: CI/CD pipeline
 
 - **Date:** 2026-12-25
-- **Status:** proposed
+- **Status:** accepted
 
 ## Context
 Every check is run by hand, so nothing stops a change that was never checked from reaching `main`.
@@ -26,7 +26,8 @@ tests pass, and nothing is deployed: `compose.yaml` is local only and the API ha
    correct the schema with a new migration (004).
 6. **Proof:** before this is accepted, one deliberately broken pull request for each of these goes
    red and cannot be merged: a failing test, an edited `0001_baseline.sql`, a broken `Dockerfile`,
-   a broken alert rule.
+   a broken alert rule. Done on 2026-12-25 (pull requests 2 to 5: each red, reported as blocked,
+   closed unmerged).
 
 ## Alternatives considered
 - **Private repository:** keeps the code and author email private, but GitHub Free offers
