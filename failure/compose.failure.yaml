@@ -1,0 +1,30 @@
+# Failure-test stack, layered over compose.yaml. See README.md in this directory.
+
+# A separate project with its own volumes and ports, so the development stack is not touched.
+name: source-monitor-failure
+
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:15433:5432"
+
+  api:
+    ports: !override
+      - "127.0.0.1:18000:8000"
+
+  prometheus:
+    ports: !override
+      - "127.0.0.1:19090:9090"
+
+  fakefeed:
+    image: source-monitor
+    entrypoint: ["python", "/failure/feed_server.py"]
+    volumes:
+      # Paths are relative to the directory of compose.yaml.
+      - ./failure:/failure:ro
+      - ./tests/fixtures:/fixtures:ro
+
+  worker:
+    depends_on:
+      fakefeed:
+        condition: service_started
