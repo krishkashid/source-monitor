@@ -36,6 +36,6 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Suggest a decision record when a choice has real trade-offs.
 
 ## Current stage
-Stage 5 — JSON logs, `/metrics`, Prometheus alert rules, watchdog and containers done (ADR 008). Next: Stage 6 (load test + scale).
+Stage 6 — load test done; 2 workers meet the targets at 10,000 feeds (ADR 009, `loadtest/`). Next: Stage 7 (CI/CD).
 
 Roadmap: 1 MVP → 2 Postgres + migrations → 3 FastAPI → 4 job queue, retries, idempotency → 5 logs/metrics/Docker → 6 load test + scale → 7 CI/CD → 8 failure testing.

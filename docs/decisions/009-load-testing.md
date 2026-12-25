@@ -1,7 +1,7 @@
 # 009: Load testing
 
 - **Date:** 2026-12-24
-- **Status:** proposed
+- **Status:** accepted
 
 ## Context
 Stage 6 has to show how far one machine gets before something breaks, and whether a change helps.
