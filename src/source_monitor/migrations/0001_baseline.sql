@@ -17,3 +17,4 @@ CREATE TABLE release_versions (
     fetched_at    TIMESTAMPTZ NOT NULL,
     UNIQUE (release_id, content_hash)
 );
+-- deliberately edited
