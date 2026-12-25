@@ -1,7 +1,7 @@
 # 012: Bounding API requests when the database is hung
 
 - **Date:** 2026-12-25
-- **Status:** proposed
+- **Status:** accepted
 
 ## Context
 Failure testing (011) paused Postgres, and an API request got no answer within 30 s. The request
