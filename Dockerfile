@@ -5,7 +5,7 @@ ENV UV_PYTHON_DOWNLOADS=never
 # Dependencies first, so a source change does not reinstall them.
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
-COPY src ./src
+COPY nope ./src
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim
