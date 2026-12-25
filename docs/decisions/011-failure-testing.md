@@ -61,11 +61,13 @@ Findings:
   the feed died after five kills. Fixed, and the experiment rerun.
 
 Under the fix policy, data was never wrong and both outages recovered without help. The dead feed in
-3 and 4 does not, but that is the accepted behaviour from 007 and 008; whether to keep it is open.
+3 and 4 does not, but that is the accepted behaviour from 007 and 008. Kept after seeing the
+results: `feeds revive` fixes it, and six crashes of our own in a row should be rare. The API hang and
+the missing alert for a dead feed are follow-ups.
 
 ## Alternatives considered
 - **A separate crash counter with a higher limit:** fairer to healthy feeds, but needs a migration.
-  Still open.
+  Rejected for now.
 - **Never striking on a crash:** a feed that crashes its worker would be retried forever.
 - **A chaos tool (Toxiproxy, Pumba):** `docker compose stop`, `pause` and `kill` cover these cases
   without a new dependency.
