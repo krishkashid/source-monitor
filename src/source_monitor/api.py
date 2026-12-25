@@ -23,8 +23,30 @@ from source_monitor.migrate import MigrationError, ensure_current
 
 POOL_MAX_SIZE = 10
 POOL_TIMEOUT = 5.0
+DB_WAIT_TIMEOUT = 3.0
+CONNECT_TIMEOUT = 3
 
 log = logging.getLogger("source_monitor")
+
+
+class _BoundedConnection(psycopg.Connection):
+    """Gives up on a database that stops answering. See docs/decisions/012.
+
+    `statement_timeout` is enforced by the server, so it cannot cover a hung one. Every query,
+    including the pool's check, goes through `wait`, which has no deadline by default.
+    """
+
+    def wait(self, gen, *args, **kwargs):
+        if kwargs.get("timeout") is None:
+            kwargs["timeout"] = DB_WAIT_TIMEOUT
+        try:
+            return super().wait(gen, *args, **kwargs)
+        except psycopg.errors._WaitTimeout:
+            # A query is still in flight, so the connection cannot be reused.
+            self.pgconn.finish()
+            raise psycopg.OperationalError(
+                f"no reply from the database within {kwargs['timeout']}s"
+            ) from None
 
 
 class _Model(BaseModel):
@@ -123,7 +145,9 @@ def create_app(database_url: str) -> FastAPI:
         min_size=1,
         max_size=POOL_MAX_SIZE,
         timeout=POOL_TIMEOUT,
-        kwargs={"autocommit": True},
+        connection_class=_BoundedConnection,
+        # Without a limit, replacing a lost connection can hang for minutes.
+        kwargs={"autocommit": True, "connect_timeout": CONNECT_TIMEOUT},
         # Discards connections that died while idle, one per attempt with backoff: after a database
         # restart, the first requests can still time out with a 503 (see 006).
         check=ConnectionPool.check_connection,
