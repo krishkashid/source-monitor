@@ -1,7 +1,7 @@
 # 011: Failure testing
 
 - **Date:** 2026-12-25
-- **Status:** proposed (design agreed; experiments run 2026-12-25)
+- **Status:** accepted
 
 ## Context
 Tests already show that a killed worker, SIGTERM during a fetch, a superseded claim and a failed save
@@ -46,7 +46,9 @@ Run 2026-12-25, one run each. Times come from a sample every 10 to 15 s.
 
 The invariants held in every run, apart from the dead feed that experiments 3 and 4 cause on purpose.
 
-Findings:
+Findings, as of these runs. The API hang was fixed afterwards (012) and dead feeds now raise the
+`FeedDead` alert (008). The worker's behaviour on a hung database is unchanged.
+
 - **The API can hang on a hung database.** The first request after the pause got no answer within
   30 s, so "503 in bounded time" was not met. The likely cause is that nothing limits a query on a
   pooled connection (no statement or socket timeout); not verified. One connection was open here.
@@ -63,7 +65,7 @@ Findings:
 Under the fix policy, data was never wrong and both outages recovered without help. The dead feed in
 3 and 4 does not, but that is the accepted behaviour from 007 and 008. Kept after seeing the
 results: `feeds revive` fixes it, and six crashes of our own in a row should be rare. The API hang and
-the missing alert for a dead feed are follow-ups.
+the missing alert for a dead feed were handled as follow-ups.
 
 ## Alternatives considered
 - **A separate crash counter with a higher limit:** fairer to healthy feeds, but needs a migration.
