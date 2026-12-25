@@ -36,6 +36,6 @@ Learning project: a service that pulls from official APIs/RSS feeds on a schedul
 - Suggest a decision record when a choice has real trade-offs.
 
 ## Current stage
-Stage 7 — CI/CD done; `main` is protected, so changes go through pull requests (ADR 010). Next: Stage 8 (failure testing).
+Stage 8 — failure testing in progress (ADR 011, `failure/README.md`). `main` is protected, so changes go through pull requests (ADR 010).
 
 Roadmap: 1 MVP → 2 Postgres + migrations → 3 FastAPI → 4 job queue, retries, idempotency → 5 logs/metrics/Docker → 6 load test + scale → 7 CI/CD → 8 failure testing.
